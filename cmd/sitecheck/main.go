@@ -5,19 +5,19 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"text/tabwriter"
 	"time"
 )
 
-func checkURL(url string) (time.Duration, error) {
+func checkURL(url string) (int, time.Duration, error) {
 	start := time.Now()
 	resp, err := http.Get(url)
 	t := time.Since(start)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	defer resp.Body.Close()
-	fmt.Fprint(os.Stdout, url, "\t", resp.StatusCode, "\t", t.Milliseconds(), "мс", "\n")
-	return t, nil
+	return resp.StatusCode, t, nil
 }
 
 func run() int {
@@ -53,16 +53,29 @@ func run() int {
 	responded := 0
 	var totalTime time.Duration
 
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 3, ' ', 0)
+
+	fmt.Fprintln(w, "URL\tРЕЗУЛЬТАТ\tВРЕМЯ")
+
 	for _, url := range links {
-		elapsed, err := checkURL(url)
+		code, elapsed, err := checkURL(url)
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "sitecheck:", err)
+			fmt.Fprintf(w, "%s\tошибка запроса\t-\n", url)
 			continue
 		}
+		fmt.Fprintf(w, "%s\t%d\t%dмс\n", url, code, elapsed.Milliseconds())
 		totalTime += elapsed
 		responded++
 	}
 
+	err = w.Flush()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "sitecheck:", err)
+		return 1
+	}
+
+	fmt.Fprintln(os.Stdout)
 	fmt.Fprintln(os.Stdout, "Проверено:", len(links))
 	fmt.Fprintln(os.Stdout, "Ответили: ", responded)
 	fmt.Fprint(os.Stdout, "Среднее время ответа: ")
